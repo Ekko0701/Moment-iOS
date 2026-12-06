@@ -31,7 +31,7 @@ public enum MomentPackage {
 
 public enum MomentVersion {
     /// 사용자에게 보이는 버전 (CFBundleShortVersionString). 출시할 때 여기를 올린다
-    public static let marketing = "1.0.0"
+    public static let marketing = "0.0.1"
 
     /// 빌드 번호 (CFBundleVersion). 배포 파이프라인이 `TUIST_BUILD_NUMBER`로 넣어 주고,
     /// 넣지 않은 로컬 빌드는 1을 쓴다. `tuist generate` 시점에 정해진다.
