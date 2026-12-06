@@ -53,4 +53,25 @@ platform :ios do
       buildlog_path: "fastlane/logs"
     )
   end
+
+  desc "배포용 인증서와 프로파일을 받아 온다. 처음 만들 때만 create:true 를 붙인다"
+  lane :certs do |options|
+    if options[:create]
+      # 새로 만들려면 Apple 개발자 포털에 접근해야 하므로 API 키가 필요하다
+      asc_api_key
+      match(readonly: false)
+    else
+      # 평소에는 저장소에 있는 것을 받기만 한다. 포털을 건드리지 않는다
+      match(readonly: true)
+    end
+  end
+
+  # App Store Connect API 키를 읽어 이후 액션이 쓰게 한다. 값은 fastlane/.env 또는 CI의 비밀 저장소에서 온다
+  private_lane :asc_api_key do
+    app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"),
+      issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_filepath: ENV.fetch("ASC_KEY_PATH")
+    )
+  end
 end

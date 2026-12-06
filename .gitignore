@@ -23,3 +23,10 @@ vendor/bundle/
 fastlane/report.xml
 fastlane/test_output/
 fastlane/logs/
+fastlane/build/
+
+# 비밀 값 — 절대 커밋하지 않는다
+fastlane/.env
+*.p8
+*.p12
+*.mobileprovision
