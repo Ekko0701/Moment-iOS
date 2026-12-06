@@ -88,6 +88,8 @@ let project = Project(
             deploymentTargets: .iOS("17.0"),
             infoPlist: .extendingDefault(
                 with: MomentVersion.infoPlist.merging([
+                    // 익스텐션도 표시 이름이 있어야 App Store 업로드 검증을 통과한다
+                    "CFBundleDisplayName": "Moment",
                     "NSExtension": [
                         "NSExtensionPointIdentifier": "com.apple.widgetkit-extension",
                     ],
