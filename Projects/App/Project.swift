@@ -73,10 +73,12 @@ let project = Project(
                 .package(product: "Dependencies"),
                 .target(name: "MomentWidget"),
             ],
-            settings: .settings(base: [
-                // 강조 색은 코드(MomentColor)로 지정한다. 에셋 카탈로그에서 찾지 않게 비워 둔다
-                "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "",
-            ])
+            settings: .settings(
+                base: MomentSigning.base.merging([
+                    // 강조 색은 코드(MomentColor)로 지정한다. 에셋 카탈로그에서 찾지 않게 비워 둔다
+                    "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "",
+                ]) { _, new in new },
+                configurations: MomentConfiguration.signed(bundleId: "com.ekko.moment"))
         ),
         .target(
             name: "MomentWidget",
@@ -104,7 +106,10 @@ let project = Project(
             entitlements: .file(path: "Widget/MomentWidget.entitlements"),
             dependencies: [
                 ModuleDependency.coreKit,
-            ]
+            ],
+            settings: .settings(
+                base: MomentSigning.base,
+                configurations: MomentConfiguration.signed(bundleId: "com.ekko.moment.widget"))
         ),
         // 앱 셸(AppFeature)의 상태 전이 테스트
         .target(
