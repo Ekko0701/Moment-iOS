@@ -31,6 +31,7 @@ pipeline {
     stages {
         stage('도구 준비') {
             steps {
+                echo "빌드 대상: ${env.GIT_BRANCH} (${env.GIT_COMMIT}), LANE=${params.LANE}"
                 // .mise.toml에 적힌 Tuist, Ruby, xcbeautify
                 sh 'mise install'
                 sh 'mise exec -- bundle install'
@@ -45,8 +46,12 @@ pipeline {
         }
 
         stage('TestFlight 업로드') {
+            // 태그 ios/v* 에서 돌 때만 올린다. 브랜치를 시험 삼아 돌려도 업로드되지 않는다
             when {
-                expression { params.LANE == 'beta' }
+                allOf {
+                    expression { params.LANE == 'beta' }
+                    expression { (env.GIT_BRANCH ?: '') ==~ /.*tags\/ios\/v.*/ }
+                }
             }
             steps {
                 // API 키와 match 암호가 든 파일을 이 단계에서만 꺼내 쓴다
