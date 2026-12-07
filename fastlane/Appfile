@@ -1,0 +1,3 @@
+# fastlane이 기본으로 쓰는 앱과 팀. 비밀 값이 아니다.
+app_identifier("com.ekko.moment")
+team_id("34JS69S5XZ")

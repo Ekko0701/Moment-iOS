@@ -1,0 +1,8 @@
+# 배포용 인증서와 프로파일을 비공개 저장소에 암호화해 두고 받아 쓴다 (fastlane match).
+# 저장소 주소와 암호는 저장소에 적지 않고 환경 변수로 받는다: MATCH_GIT_URL, MATCH_PASSWORD
+git_url(ENV["MATCH_GIT_URL"])
+storage_mode("git")
+type("appstore")
+# 앱과 위젯은 번들 ID가 달라 프로파일도 각각 필요하다
+app_identifier(["com.ekko.moment", "com.ekko.moment.widget"])
+team_id("34JS69S5XZ")

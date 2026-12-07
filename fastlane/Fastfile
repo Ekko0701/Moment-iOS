@@ -13,6 +13,9 @@ WORKSPACE = "Moment.xcworkspace"
 TEST_SCHEME = "Moment-AllTests"
 # 테스트를 돌릴 시뮬레이터. 개발 Mac과 GitHub 러너에 모두 있는 기기여야 한다
 TEST_DEVICE = "iPhone 17"
+# 스토어에 올리는 앱의 스킴. Release 구성으로 아카이브하며 운영 서버를 쓴다
+APP_SCHEME = "MomentApp"
+APP_IDENTIFIER = "com.ekko.moment"
 
 platform :ios do
   before_all do
@@ -51,6 +54,51 @@ platform :ios do
       output_types: "junit",
       output_directory: "fastlane/test_output",
       buildlog_path: "fastlane/logs"
+    )
+  end
+
+  desc "배포용 인증서와 프로파일을 받아 온다. 처음 만들 때만 create:true 를 붙인다"
+  lane :certs do |options|
+    if options[:create]
+      # 새로 만들려면 Apple 개발자 포털에 접근해야 하므로 API 키가 필요하다
+      asc_api_key
+      match(readonly: false)
+    else
+      # 평소에는 저장소에 있는 것을 받기만 한다. 포털을 건드리지 않는다
+      match(readonly: true)
+    end
+  end
+
+  desc "TestFlight에 새 빌드를 올린다"
+  lane :beta do
+    asc_api_key
+    # 빌드 번호는 TestFlight에 올라간 가장 큰 번호 + 1. 워크스페이스를 만들 때 반영된다
+    build_number = latest_testflight_build_number(app_identifier: APP_IDENTIFIER, initial_build_number: 0) + 1
+    ENV["TUIST_BUILD_NUMBER"] = build_number.to_s
+    generate
+    certs
+    build_app(
+      workspace: WORKSPACE,
+      scheme: APP_SCHEME,
+      configuration: "Release",
+      export_method: "app-store",
+      xcargs: "-skipMacroValidation -skipPackagePluginValidation",
+      xcodebuild_formatter: "xcbeautify",
+      output_directory: "fastlane/build",
+      output_name: "Moment.ipa",
+      buildlog_path: "fastlane/logs"
+    )
+    # 올린 뒤 Apple의 처리가 끝나기를 기다리지 않는다. 처리 결과는 메일과 App Store Connect에서 본다
+    upload_to_testflight(skip_waiting_for_build_processing: true)
+    UI.success("빌드 #{build_number}을 TestFlight에 올렸습니다")
+  end
+
+  # App Store Connect API 키를 읽어 이후 액션이 쓰게 한다. 값은 fastlane/.env 또는 CI의 비밀 저장소에서 온다
+  private_lane :asc_api_key do
+    app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"),
+      issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_filepath: ENV.fetch("ASC_KEY_PATH")
     )
   end
 end

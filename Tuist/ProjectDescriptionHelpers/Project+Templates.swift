@@ -31,7 +31,7 @@ public enum MomentPackage {
 
 public enum MomentVersion {
     /// 사용자에게 보이는 버전 (CFBundleShortVersionString). 출시할 때 여기를 올린다
-    public static let marketing = "1.0.0"
+    public static let marketing = "0.0.1"
 
     /// 빌드 번호 (CFBundleVersion). 배포 파이프라인이 `TUIST_BUILD_NUMBER`로 넣어 주고,
     /// 넣지 않은 로컬 빌드는 1을 쓴다. `tuist generate` 시점에 정해진다.
@@ -82,6 +82,37 @@ public enum MomentConfiguration {
             settings: ["SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) LOCAL_SERVER"]),
         .release(name: "Release"),
     ]
+
+    /// 서명이 필요한 타깃(앱, 위젯)용. Debug는 Xcode 자동 서명, Release는 배포용 수동 서명을 쓴다
+    public static func signed(bundleId: String) -> [Configuration] {
+        [
+            .debug(name: "Debug"),
+            .debug(name: "Debug-Local"),
+            .release(name: "Release", settings: MomentSigning.distribution(bundleId: bundleId)),
+        ]
+    }
+}
+
+// MARK: - 서명 단일 선언
+
+public enum MomentSigning {
+    /// Apple Developer 팀 ID. 비밀 값이 아니며 앱 번들에도 그대로 들어간다
+    public static let teamID = "34JS69S5XZ"
+
+    /// 모든 구성이 함께 쓰는 설정
+    public static let base: SettingsDictionary = [
+        "DEVELOPMENT_TEAM": .string(teamID),
+    ]
+
+    /// App Store·TestFlight에 올리는 빌드의 서명.
+    /// 프로파일 이름은 fastlane match가 만드는 이름("match AppStore <번들 ID>")과 같아야 한다
+    public static func distribution(bundleId: String) -> SettingsDictionary {
+        [
+            "CODE_SIGN_STYLE": "Manual",
+            "CODE_SIGN_IDENTITY": "Apple Distribution",
+            "PROVISIONING_PROFILE_SPECIFIER": .string("match AppStore \(bundleId)"),
+        ]
+    }
 }
 
 public extension Project {
