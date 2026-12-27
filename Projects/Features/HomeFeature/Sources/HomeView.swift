@@ -186,38 +186,42 @@ public struct HomeView: View {
         return Button {
             viewedMoment = moment
         } label: {
-            AsyncImage(url: moment.imageURL) { phase in
-                if let image = phase.image {
-                    image
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    MomentSunsetGradient()
-                }
-            }
-            .frame(maxWidth: .infinity)
             // 모든 모먼트가 같은 자리·같은 크기 — 사진도 텍스트·빈 상태와 동일한 정사각형.
-            // scaledToFill과 결합해 중앙 크롭되며, 사진↔글 전환 시 레이아웃이 출렁이지 않는다.
-            .aspectRatio(1, contentMode: .fit)
-            // 글씨는 카드에 보이는 사진의 모서리를 기준으로 그려, 정사각으로 잘려도 잘리지 않는다
-            .overlay {
-                if let text = moment.photoText {
-                    PhotoTextOverlay(
-                        text: text,
-                        position: textPosition,
-                        color: PhotoTextColor(name: moment.photoTextStyle.color.rawValue)
-                    )
+            // 정사각형 틀을 먼저 잡고 사진을 얹어, 사진 비율과 상관없이 카드 크기가 같고 가운데가 보인다.
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    AsyncImage(url: moment.imageURL) { phase in
+                        if let image = phase.image {
+                            image
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            MomentSunsetGradient()
+                        }
+                    }
                 }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 26))
-            // 보낸 사람 칩은 글씨와 겹치지 않게 반대쪽 모서리에 둔다. 글씨가 없으면 왼쪽 위
-            .overlay(alignment: moment.photoText == nil ? .topLeading : textPosition.opposite.alignment) {
-                SenderChip(
-                    name: moment.author.nickname,
-                    timeText: moment.createdAt.relativeFormatted
-                )
-                .padding(Spacing.md)
-            }
+                // 글씨는 카드에 보이는 사진의 모서리를 기준으로 그려, 정사각으로 잘려도 잘리지 않는다
+                .overlay {
+                    if let text = moment.photoText {
+                        PhotoTextOverlay(
+                            text: text,
+                            position: textPosition,
+                            color: PhotoTextColor(name: moment.photoTextStyle.color.rawValue)
+                        )
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 26))
+                // clipShape는 보이는 모양만 자르므로, 누를 수 있는 영역도 같은 모양으로 맞춘다
+                .contentShape(RoundedRectangle(cornerRadius: 26))
+                // 보낸 사람 칩은 글씨와 겹치지 않게 반대쪽 모서리에 둔다. 글씨가 없으면 왼쪽 위
+                .overlay(alignment: moment.photoText == nil ? .topLeading : textPosition.opposite.alignment) {
+                    SenderChip(
+                        name: moment.author.nickname,
+                        timeText: moment.createdAt.relativeFormatted
+                    )
+                    .padding(Spacing.md)
+                }
         }
         .buttonStyle(MomentPressStyle(scale: 0.98))
     }

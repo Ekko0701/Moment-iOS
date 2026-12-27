@@ -216,24 +216,28 @@ struct MemberMomentTile: View {
                     .fill(MomentColor.surfaceSoft)
                 if let moment = member.latestMoment {
                     if let url = moment.imageURL {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image {
-                                image.resizable().scaledToFill()
-                            } else {
-                                MomentSunsetGradient()
+                        // 카드 크기의 틀에 사진과 글씨를 따로 얹어, 글씨가 카드에 보이는 모서리를 기준으로 놓이게 한다
+                        Color.clear
+                            .overlay {
+                                AsyncImage(url: url) { phase in
+                                    if let image = phase.image {
+                                        image.resizable().scaledToFill()
+                                    } else {
+                                        MomentSunsetGradient()
+                                    }
+                                }
                             }
-                        }
-                        .overlay {
-                            if let text = moment.photoText {
-                                PhotoTextOverlay(
-                                    text: text,
-                                    positionName: moment.photoTextStyle.position.rawValue,
-                                    colorName: moment.photoTextStyle.color.rawValue,
-                                    fontSize: 11,
-                                    lineLimit: 3
-                                )
+                            .overlay {
+                                if let text = moment.photoText {
+                                    PhotoTextOverlay(
+                                        text: text,
+                                        positionName: moment.photoTextStyle.position.rawValue,
+                                        colorName: moment.photoTextStyle.color.rawValue,
+                                        fontSize: 11,
+                                        lineLimit: 3
+                                    )
+                                }
                             }
-                        }
                     } else {
                         Text(moment.text ?? "")
                             .font(MomentTypography.bodySM)

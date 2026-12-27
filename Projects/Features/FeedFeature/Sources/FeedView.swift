@@ -210,6 +210,8 @@ public struct FeedView: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 14))
+                // clipShape는 보이는 모양만 자르므로, 누를 수 있는 영역도 같은 모양으로 맞춘다
+                .contentShape(RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(MomentPressStyle(scale: 0.98))
         .accessibilityLabel(moment.photoText.map { "사진, \($0)" } ?? "사진")
