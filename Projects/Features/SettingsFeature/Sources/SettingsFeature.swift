@@ -68,6 +68,7 @@ public struct SettingsFeature {
         case spaceRenameResponse(Result<String?, DomainError>)
         case disconnectResponse(Result<Void, DomainError>)
         case deleteResponse(Result<Void, DomainError>)
+        case logoutResponse(Result<Void, DomainError>)
         case delegate(Delegate)
 
         public enum Delegate: Equatable {
@@ -220,7 +221,30 @@ public struct SettingsFeature {
                 return .none
 
             case .logoutTapped:
+                guard !state.isLoading else { return .none }
+                state.isLoading = true
+                return .run { send in
+                    @Dependency(\.settingsUseCase) var settingsUseCase
+                    do {
+                        try await settingsUseCase.logout()
+                        await send(.logoutResponse(.success(())))
+                    } catch {
+                        let domainError = error as? DomainError
+                            ?? .unknown(code: "LOGOUT_FAILED", message: "로그아웃하지 못했어요. 다시 시도해 주세요.")
+                        await send(.logoutResponse(.failure(domainError)))
+                    }
+                }
+
+            // 기기에 저장된 토큰을 지운 뒤에만 로그인 화면으로 보낸다
+            case .logoutResponse(.success):
+                state.isLoading = false
+                state.error = nil
                 return .send(.delegate(.loggedOut))
+
+            case .logoutResponse(.failure(let error)):
+                state.isLoading = false
+                state.error = error
+                return .none
 
             case .dismissError:
                 state.error = nil

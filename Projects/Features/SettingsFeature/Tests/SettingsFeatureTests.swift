@@ -1,3 +1,4 @@
+import ComposableArchitecture
 import Foundation
 import Testing
 import Domain
@@ -51,4 +52,71 @@ func spaceNameSubmitRules() {
     _ = SettingsFeature().reduce(into: &state, action: .spaceNameChanged(String(repeating: "나", count: 14)))
     #expect(state.spaceNameInput.count == 10)
     #expect(state.canSubmitSpaceName == true)
+}
+
+@MainActor
+@Test("로그아웃하면 저장된 토큰을 지운 뒤 로그인 화면으로 보낸다")
+func logoutDeletesTokensBeforeLeaving() async {
+    let repository = AuthRepositoryStub()
+    let store = makeStore(authRepository: repository)
+
+    await store.send(.logoutTapped) { $0.isLoading = true }
+    await store.receive({ if case .logoutResponse(.success) = $0 { true } else { false } }) {
+        $0.isLoading = false
+    }
+    #expect(await repository.logoutCount == 1)
+    await store.receive({ if case .delegate(.loggedOut) = $0 { true } else { false } })
+}
+
+@MainActor
+@Test("토큰을 지우지 못하면 로그인 화면으로 보내지 않고 오류를 보여 준다")
+func logoutFailureStaysSignedIn() async {
+    let store = makeStore(authRepository: AuthRepositoryStub(logoutError: URLError(.unknown)))
+
+    await store.send(.logoutTapped) { $0.isLoading = true }
+    await store.receive({ if case .logoutResponse(.failure) = $0 { true } else { false } }) {
+        $0.isLoading = false
+        $0.error = .unknown(code: "LOGOUT_FAILED", message: "로그아웃하지 못했어요. 다시 시도해 주세요.")
+    }
+}
+
+@MainActor
+private func makeStore(authRepository: AuthRepositoryStub) -> TestStoreOf<SettingsFeature> {
+    TestStore(initialState: SettingsFeature.State()) {
+        SettingsFeature()
+    } withDependencies: {
+        $0.authRepository = authRepository
+        $0.settingsUseCase = SettingsUseCase()
+    }
+}
+
+/// 로그아웃만 쓰는 인증 저장소. 호출 횟수를 세고, 정해 둔 오류를 던질 수 있다
+private actor AuthRepositoryStub: AuthRepositoryProtocol {
+    private(set) var logoutCount = 0
+    private let logoutError: Error?
+
+    init(logoutError: Error? = nil) {
+        self.logoutError = logoutError
+    }
+
+    func logout() async throws {
+        logoutCount += 1
+        if let logoutError { throw logoutError }
+    }
+
+    func loginWithApple(credential: AppleLoginCredential, nickname: String) async throws -> (tokenPair: TokenPair, isNewUser: Bool) {
+        throw DomainError.unauthorized
+    }
+
+    func signUpWithEmail(email: String, password: String, nickname: String) async throws -> (tokenPair: TokenPair, isNewUser: Bool) {
+        throw DomainError.unauthorized
+    }
+
+    func loginWithEmail(email: String, password: String) async throws -> TokenPair {
+        throw DomainError.unauthorized
+    }
+
+    func refresh(refreshToken: String) async throws -> TokenPair {
+        throw DomainError.unauthorized
+    }
 }
