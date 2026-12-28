@@ -233,3 +233,38 @@ func detailRetryClearsError() {
     #expect(state.error == nil)
     #expect(state.isLoading)
 }
+
+// MARK: - 멤버 차단
+
+@Test("방장이 아니어도 멤버를 차단할 수 있지만 자기 자신은 차단할 수 없다")
+func blockMemberGating() {
+    let mine = member("me")
+    let target = member("target")
+    var state = GroupSettingsFeature.State(space: space(role: .member), currentUserId: mine.user.id)
+
+    _ = GroupSettingsFeature().reduce(into: &state, action: .blockMemberTapped(mine))
+    #expect(state.memberToBlock == nil)
+
+    _ = GroupSettingsFeature().reduce(into: &state, action: .blockMemberTapped(target))
+    #expect(state.memberToBlock == target)
+
+    _ = GroupSettingsFeature().reduce(into: &state, action: .confirmBlockMember)
+    #expect(state.memberToBlock == nil)
+    #expect(state.isWorking)
+}
+
+@Test("차단한 멤버는 목록에 남고, 다시 차단할 수 없다")
+func blockedMemberStaysListed() {
+    let target = member("target")
+    var state = GroupSettingsFeature.State(space: space(), currentUserId: UUID())
+    state.members = [target]
+    state.isWorking = true
+
+    _ = GroupSettingsFeature().reduce(into: &state, action: .blockMemberResponse(.success(target.user.id)))
+    #expect(state.isWorking == false)
+    #expect(state.members == [target])
+    #expect(state.blockedUserIds == [target.user.id])
+
+    _ = GroupSettingsFeature().reduce(into: &state, action: .blockMemberTapped(target))
+    #expect(state.memberToBlock == nil)
+}

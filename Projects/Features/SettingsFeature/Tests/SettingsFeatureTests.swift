@@ -80,6 +80,27 @@ func logoutFailureStaysSignedIn() async {
     }
 }
 
+@Test("차단할 상대는 1:1로 연결돼 있고 내 정보를 받은 뒤에만 있다")
+func partnerNeedsProfileAndSpace() {
+    let me = UserProfile(id: UUID(), handle: "me", nickname: "동주")
+    let partner = UserProfile(id: UUID(), handle: "partner", nickname: "지은")
+    var state = SettingsFeature.State()
+    state.currentSpace = Space(id: UUID(), type: .oneToOne, maxMembers: 2, status: "ACTIVE",
+                               members: [me, partner], createdAt: Date())
+    _ = SettingsFeature().reduce(into: &state, action: .blockPartnerTapped)
+    #expect(state.partner == nil)
+    #expect(state.showBlockConfirm == false)
+
+    state.userProfile = me
+    _ = SettingsFeature().reduce(into: &state, action: .blockPartnerTapped)
+    #expect(state.partner == partner)
+    #expect(state.showBlockConfirm)
+
+    _ = SettingsFeature().reduce(into: &state, action: .confirmBlockPartner)
+    #expect(state.showBlockConfirm == false)
+    #expect(state.isLoading)
+}
+
 @MainActor
 private func makeStore(authRepository: AuthRepositoryStub) -> TestStoreOf<SettingsFeature> {
     TestStore(initialState: SettingsFeature.State()) {

@@ -13,12 +13,19 @@ public struct SettingsFeature {
         public var isLoading = false
         public var error: DomainError? = nil
         public var showDisconnectConfirm = false
+        public var showBlockConfirm = false
         public var showDeleteAccountConfirm = false
         public var showNicknameSheet = false
         public var spaceNameInput: String = ""
         public var showSpaceNameSheet = false
 
         public init() {}
+
+        /// 1:1로 연결된 상대. 내 정보를 받기 전에는 상대를 가릴 수 없어 nil이다
+        public var partner: UserProfile? {
+            guard let myId = userProfile?.id else { return nil }
+            return currentSpace?.partner(excluding: myId)
+        }
 
         public var trimmedNickname: String { nicknameInput.trimmingCharacters(in: .whitespaces) }
         public var trimmedSpaceName: String { spaceNameInput.trimmingCharacters(in: .whitespaces) }
@@ -56,6 +63,9 @@ public struct SettingsFeature {
         case disconnectTapped
         case confirmDisconnect
         case cancelDisconnect
+        case blockPartnerTapped
+        case confirmBlockPartner
+        case cancelBlockPartner
         case deleteAccountTapped
         case confirmDeleteAccount
         case cancelDeleteAccount
@@ -67,6 +77,7 @@ public struct SettingsFeature {
         /// 성공 시 서버가 정규화한 최종 이름(공백만 입력했으면 nil)을 함께 전달한다
         case spaceRenameResponse(Result<String?, DomainError>)
         case disconnectResponse(Result<Void, DomainError>)
+        case blockResponse(Result<UUID, DomainError>)
         case deleteResponse(Result<Void, DomainError>)
         case logoutResponse(Result<Void, DomainError>)
         case delegate(Delegate)
@@ -74,6 +85,8 @@ public struct SettingsFeature {
         public enum Delegate: Equatable {
             case loggedOut
             case disconnected
+            /// 1:1 상대를 차단했다. 연결이 끝났고, 다른 화면에 남아 있는 그 사람의 모먼트도 치워야 한다
+            case blocked(userId: UUID)
             /// 홈이 보는 currentSpace는 AppFeature가 들고 있으므로, 부모에게 알려 갱신하게 한다
             case spaceRenamed(String?)
         }
@@ -196,6 +209,40 @@ public struct SettingsFeature {
 
             case .cancelDisconnect:
                 state.showDisconnectConfirm = false
+                return .none
+
+            case .blockPartnerTapped:
+                guard state.partner != nil, !state.isLoading else { return .none }
+                state.showBlockConfirm = true
+                return .none
+
+            case .cancelBlockPartner:
+                state.showBlockConfirm = false
+                return .none
+
+            case .confirmBlockPartner:
+                state.showBlockConfirm = false
+                guard let userId = state.partner?.id, !state.isLoading else { return .none }
+                state.isLoading = true
+                return .run { [userId] send in
+                    @Dependency(\.safetyUseCase) var safetyUseCase
+                    do {
+                        try await safetyUseCase.block(userId: userId)
+                        await send(.blockResponse(.success(userId)))
+                    } catch {
+                        let domainError = error as? DomainError ?? .unknown(code: "ERROR", message: error.localizedDescription)
+                        await send(.blockResponse(.failure(domainError)))
+                    }
+                }
+
+            case .blockResponse(.success(let userId)):
+                state.isLoading = false
+                state.error = nil
+                return .send(.delegate(.blocked(userId: userId)))
+
+            case .blockResponse(.failure(let error)):
+                state.isLoading = false
+                state.error = error
                 return .none
 
             case .deleteAccountTapped:

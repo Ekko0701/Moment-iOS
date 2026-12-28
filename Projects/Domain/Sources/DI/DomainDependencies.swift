@@ -22,6 +22,10 @@ public extension DependencyValues {
         get { self[MomentRepositoryKey.self] }
         set { self[MomentRepositoryKey.self] = newValue }
     }
+    var safetyRepository: SafetyRepositoryProtocol {
+        get { self[SafetyRepositoryKey.self] }
+        set { self[SafetyRepositoryKey.self] = newValue }
+    }
 }
 
 // liveValue를 계산 프로퍼티로 두어, App이 주입을 빠뜨린 채 접근하면
@@ -47,5 +51,11 @@ private enum SpaceRepositoryKey: DependencyKey {
 private enum MomentRepositoryKey: DependencyKey {
     static var liveValue: MomentRepositoryProtocol {
         fatalError("momentRepository 미주입 — App에서 prepareDependencies로 주입하세요")
+    }
+}
+
+private enum SafetyRepositoryKey: DependencyKey {
+    static var liveValue: SafetyRepositoryProtocol {
+        fatalError("safetyRepository 미주입 — App에서 prepareDependencies로 주입하세요")
     }
 }

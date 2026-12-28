@@ -27,10 +27,15 @@ public struct GroupSettingsFeature {
         public var showLeaveConfirm = false
         public var showDeleteConfirm = false
         public var memberToRemove: SpaceMember? = nil
+        /// 차단할지 묻고 있는 멤버
+        public var memberToBlock: SpaceMember? = nil
+        /// 차단한 멤버. 차단해도 그룹에는 남으므로 줄에 차단했다고 표시한다
+        public var blockedUserIds: Set<UUID>
 
-        public init(space: Space, currentUserId: UUID?) {
+        public init(space: Space, currentUserId: UUID?, blockedUserIds: Set<UUID> = []) {
             self.space = space
             self.currentUserId = currentUserId
+            self.blockedUserIds = blockedUserIds
             self.notificationsEnabled = space.notificationsEnabled
             self.nameInput = space.name ?? ""
         }
@@ -60,6 +65,10 @@ public struct GroupSettingsFeature {
         case confirmRemoveMember
         case cancelRemoveMember
         case removeMemberResponse(Result<UUID, DomainError>)
+        case blockMemberTapped(SpaceMember)
+        case confirmBlockMember
+        case cancelBlockMember
+        case blockMemberResponse(Result<UUID, DomainError>)
         case leaveTapped
         case confirmLeave
         case deleteTapped
@@ -76,6 +85,8 @@ public struct GroupSettingsFeature {
             case notificationsChanged(Bool)
             /// 내가 나갔거나 그룹을 종료해 더 이상 이 그룹에 속하지 않는다
             case exited
+            /// 이 멤버를 차단했다. 다른 화면에 남아 있는 그 사람의 모먼트도 치워야 한다
+            case memberBlocked(userId: UUID)
         }
     }
 
@@ -269,6 +280,40 @@ public struct GroupSettingsFeature {
                 return .send(.delegate(.spaceChanged))
 
             case .removeMemberResponse(.failure(let error)):
+                state.isWorking = false
+                state.error = error
+                return .none
+
+            case .blockMemberTapped(let member):
+                guard member.user.id != state.currentUserId,
+                      !state.blockedUserIds.contains(member.user.id) else { return .none }
+                state.memberToBlock = member
+                return .none
+
+            case .cancelBlockMember:
+                state.memberToBlock = nil
+                return .none
+
+            case .confirmBlockMember:
+                guard let member = state.memberToBlock, !state.isWorking else { return .none }
+                state.memberToBlock = nil
+                state.isWorking = true
+                return .run { [userId = member.user.id] send in
+                    @Dependency(\.safetyUseCase) var safetyUseCase
+                    do {
+                        try await safetyUseCase.block(userId: userId)
+                        await send(.blockMemberResponse(.success(userId)))
+                    } catch {
+                        await send(.blockMemberResponse(.failure(error.asDomainError)))
+                    }
+                }
+
+            case .blockMemberResponse(.success(let userId)):
+                state.isWorking = false
+                state.blockedUserIds.insert(userId)
+                return .send(.delegate(.memberBlocked(userId: userId)))
+
+            case .blockMemberResponse(.failure(let error)):
                 state.isWorking = false
                 state.error = error
                 return .none

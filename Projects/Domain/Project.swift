@@ -6,5 +6,6 @@ let project = Project.module(
     bundleId: "com.moment.domain",
     packages: [MomentPackage.dependencies],
     dependencies: [.package(product: "Dependencies")],
-    hasTests: true
+    hasTests: true,
+    testDependencies: [.package(product: "Dependencies")]
 )

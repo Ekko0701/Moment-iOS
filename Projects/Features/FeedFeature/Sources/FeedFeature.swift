@@ -16,6 +16,11 @@ public struct FeedFeature {
         public var error: DomainError? = nil
         /// 마지막 타임라인 요청이 실패한 페이지. 화면은 이 값으로 재시도 버튼을 보여 준다
         public var failedPage: Page? = nil
+        /// 열려 있는 신고 시트
+        public var report: ReportFeature.State? = nil
+        /// 차단할지 묻고 있는 사람
+        public var blockTarget: UserProfile? = nil
+        public var isBlocking = false
 
         public init() {}
     }
@@ -27,11 +32,23 @@ public struct FeedFeature {
         case reactionTapped(momentId: UUID, emoji: String)
         case momentTapped(Moment)
         case dismissError
+        case reportTapped(Moment)
+        case report(ReportFeature.Action)
+        case blockTapped(UserProfile)
+        case confirmBlock
+        case cancelBlock
+        case blockResponse(userId: UUID, Result<Void, DomainError>)
+        case delegate(Delegate)
 
         /// 요청한 스페이스와 페이지 종류를 함께 돌려받아, 그사이 스페이스가 바뀌었으면 응답을 버린다
         case timelineResponse(spaceId: UUID, page: Page, Result<PaginatedMoments, DomainError>)
         /// applied: 낙관적으로 반영한 내 반응, previous: 실패하면 되돌릴 모먼트
         case reactionResponse(momentId: UUID, applied: String?, previous: Moment, Result<Void, DomainError>)
+
+        public enum Delegate: Equatable {
+            /// 이 사람을 차단했다. 다른 화면에 남아 있는 그 사람의 모먼트도 치워야 한다
+            case blocked(userId: UUID)
+        }
     }
 
     /// 첫 페이지는 목록을 교체하고, 다음 페이지는 이어 붙인다
@@ -112,6 +129,54 @@ public struct FeedFeature {
                 }
 
             case .momentTapped:
+                return .none
+
+            case .reportTapped(let moment):
+                state.report = ReportFeature.State(moment: moment)
+                return .none
+
+            case .report(.closeTapped):
+                state.report = nil
+                return .none
+
+            case .report(let action):
+                guard var report = state.report else { return .none }
+                let effect = ReportFeature().reduce(into: &report, action: action)
+                state.report = report
+                return effect.map { .report($0) }
+
+            case .blockTapped(let user):
+                guard !state.isBlocking else { return .none }
+                state.blockTarget = user
+                return .none
+
+            case .cancelBlock:
+                state.blockTarget = nil
+                return .none
+
+            case .confirmBlock:
+                guard let target = state.blockTarget, !state.isBlocking else { return .none }
+                state.blockTarget = nil
+                state.isBlocking = true
+                return .run { [userId = target.id] send in
+                    @Dependency(\.safetyUseCase) var safetyUseCase
+                    let result: Result<Void, DomainError> = await Result {
+                        try await safetyUseCase.block(userId: userId)
+                    }.mapError { $0 as? DomainError ?? .unknown(code: "ERROR", message: $0.localizedDescription) }
+                    await send(.blockResponse(userId: userId, result))
+                }
+
+            case .blockResponse(let userId, .success):
+                state.isBlocking = false
+                state.moments.removeAll { $0.author.id == userId }
+                return .send(.delegate(.blocked(userId: userId)))
+
+            case .blockResponse(_, .failure(let error)):
+                state.isBlocking = false
+                state.error = error
+                return .none
+
+            case .delegate:
                 return .none
 
             case .dismissError:

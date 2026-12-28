@@ -58,6 +58,8 @@ public struct AppFeature {
         // 그룹 상세(멤버 스트립 + 타임라인)와 그 안의 설정 화면
         public var groupDetail: GroupDetailFeature.State? = nil
         public var groupSettings: GroupSettingsFeature.State? = nil
+        // 앱을 켠 뒤 차단한 사람. 서버가 차단 목록을 주지 않아 그룹 설정의 "차단함" 표시에 쓴다
+        public var blockedUserIds: Set<UUID> = []
         // 그룹 만들기·코드로 참여 시트
         public var groupCreate: GroupCreateFeature.State? = nil
         public var groupJoin: GroupJoinFeature.State? = nil
@@ -137,6 +139,30 @@ public struct AppFeature {
             } else {
                 isHistoryPresented = true
             }
+        }
+
+        /// 차단한 사람의 흔적을 서버 응답을 기다리지 않고 치운다. 1:1은 연결이 끝났으므로 목록에서 빼고,
+        /// 그룹은 남기되 그 사람의 최신 모먼트와 타임라인의 모먼트를 지운다.
+        mutating func hideBlockedUser(_ userId: UUID) {
+            blockedUserIds.insert(userId)
+            groupSettings?.blockedUserIds.insert(userId)
+            let endsOneToOne = oneToOneSpace?.members.contains { $0.id == userId } ?? false
+            if endsOneToOne { connectState = ConnectFeatureReducer.State() }
+            feedState.moments.removeAll { $0.author.id == userId }
+            if let members = groupDetail?.members {
+                groupDetail?.members = members.map { member in
+                    guard member.user.id == userId else { return member }
+                    return SpaceMember(user: member.user, role: member.role, joinedAt: member.joinedAt)
+                }
+            }
+            apply(spaces: spaces
+                .filter { !(endsOneToOne && $0.type == .oneToOne) }
+                .map { space in
+                    guard space.latestMoment?.author.id == userId else { return space }
+                    var updated = space
+                    updated.latestMoment = nil
+                    return updated
+                })
         }
 
         /// 다른 스페이스를 보여주는 상세·설정·히스토리 화면을 닫는다.
@@ -219,6 +245,18 @@ public struct AppFeature {
             await syncWidget(spaces: spaces, myUserId: myUserId)
         }
         .cancellable(id: CancelID.widgetSync, cancelInFlight: true)
+    }
+
+    /// 차단한 뒤 화면과 위젯에서 그 사람의 모먼트를 치우고, 목록을 서버 기준으로 다시 맞춘다
+    private func reloadAfterBlock(_ userId: UUID, in mainState: inout MainTabState) -> Effect<Action> {
+        mainState.hideBlockedUser(userId)
+        // 차단하기 전에 보낸 타임라인·멤버 요청이 늦게 도착해 지운 모먼트를 되살리지 않게 새로 요청한다
+        return .merge(
+            widgetSync(spaces: mainState.spaces, myUserId: mainState.currentUser?.id),
+            loadSpaces(),
+            .send(.feed(.onAppear)),
+            .send(.groupDetail(.onAppear))
+        )
     }
 
     public var body: some ReducerOf<Self> {
@@ -466,6 +504,12 @@ public struct AppFeature {
                     return .none
                 }
                 let effect = FeedFeatureReducer().reduce(into: &mainState.feedState, action: action)
+
+                if case .delegate(.blocked(let userId)) = action {
+                    let reload = reloadAfterBlock(userId, in: &mainState)
+                    state = .main(mainState)
+                    return effect.map { .feed($0) }.merge(with: reload)
+                }
                 state = .main(mainState)
 
                 return effect.map { .feed($0) }
@@ -545,6 +589,13 @@ public struct AppFeature {
                     return effect.map { .settings($0) }.merge(with: loadSpaces())
                 }
 
+                if case .delegate(.blocked(let userId)) = action {
+                    let reload = reloadAfterBlock(userId, in: &mainState)
+                    mainState.selectedTab = .home
+                    state = .main(mainState)
+                    return effect.map { .settings($0) }.merge(with: reload)
+                }
+
                 return effect.map { .settings($0) }
 
             case .groupDetail(let action):
@@ -557,7 +608,8 @@ public struct AppFeature {
                 switch action {
                 case .delegate(.openSettings):
                     mainState.groupSettings = GroupSettingsFeature.State(
-                        space: detail.space, currentUserId: mainState.currentUser?.id)
+                        space: detail.space, currentUserId: mainState.currentUser?.id,
+                        blockedUserIds: mainState.blockedUserIds)
                 case .delegate(.compose(let spaceId)):
                     mainState.composeState.selectedSpaceId = spaceId
                     mainState.selectedSpaceId = spaceId
@@ -598,6 +650,10 @@ public struct AppFeature {
                     mainState.apply(spaces: mainState.spaces.filter { $0.id != settings.space.id })
                     state = .main(mainState)
                     return effect.map { .groupSettings($0) }.merge(with: loadSpaces())
+                case .delegate(.memberBlocked(let userId)):
+                    let reload = reloadAfterBlock(userId, in: &mainState)
+                    state = .main(mainState)
+                    return effect.map { .groupSettings($0) }.merge(with: reload)
                 default:
                     state = .main(mainState)
                     return effect.map { .groupSettings($0) }
