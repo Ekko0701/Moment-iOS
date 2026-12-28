@@ -389,11 +389,24 @@ public struct GroupSettingsView: View {
                             Text("나").font(.pretendard(.caption)).foregroundColor(MomentColor.ink.opacity(0.5))
                         }
                         Spacer()
-                        if state.isOwner && member.user.id != state.currentUserId {
-                            Button("내보내기", role: .destructive) { send(.removeMemberTapped(member)) }
+                        if state.blockedUserIds.contains(member.user.id) {
+                            Text("차단함")
                                 .font(MomentTypography.bodySM)
-                                .buttonStyle(.borderless)
-                                .accessibilityLabel("\(member.user.nickname)님 내보내기")
+                                .foregroundColor(MomentColor.ink.opacity(0.5))
+                        } else if member.user.id != state.currentUserId {
+                            Button { send(.blockMemberTapped(member)) } label: {
+                                memberActionLabel("차단")
+                            }
+                            .foregroundColor(MomentColor.ink.opacity(0.6))
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("\(member.user.nickname)님 차단하기")
+                        }
+                        if state.isOwner && member.user.id != state.currentUserId {
+                            Button(role: .destructive) { send(.removeMemberTapped(member)) } label: {
+                                memberActionLabel("내보내기")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("\(member.user.nickname)님 내보내기")
                         }
                     }
                 }
@@ -444,7 +457,22 @@ public struct GroupSettingsView: View {
             Button("내보내기", role: .destructive) { send(.confirmRemoveMember) }
             Button("취소", role: .cancel) { send(.cancelRemoveMember) }
         }
+        .blockConfirmAlert(
+            nickname: state.memberToBlock?.user.nickname,
+            onConfirm: { send(.confirmBlockMember) },
+            onCancel: { send(.cancelBlockMember) }
+        )
         .errorAlert(state.error) { send(.dismissError) }
+    }
+
+    /// 글자는 작게 두고 누르는 영역만 줄 높이까지 넓힌다. 바깥 여백을 되돌려 줄 높이는 그대로 둔다.
+    private func memberActionLabel(_ title: String) -> some View {
+        Text(title)
+            .font(MomentTypography.bodySM)
+            .padding(.horizontal, Spacing.xs)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -Spacing.sm)
     }
 
     private func inviteMessage(_ code: GroupInviteCode) -> String {

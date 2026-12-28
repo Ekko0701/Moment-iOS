@@ -95,6 +95,19 @@ public struct FeedView: View {
                 )
             }
         }
+        .sheet(isPresented: Binding(
+            get: { state.report != nil },
+            set: { if !$0 { send(.report(.closeTapped)) } }
+        )) {
+            if let report = state.report {
+                ReportView(state: report, send: { send(.report($0)) })
+            }
+        }
+        .blockConfirmAlert(
+            nickname: state.blockTarget?.nickname,
+            onConfirm: { send(.confirmBlock) },
+            onCancel: { send(.cancelBlock) }
+        )
         .alert(
             state.error?.errorDescription ?? "오류가 발생했어요",
             isPresented: Binding(
@@ -150,6 +163,11 @@ public struct FeedView: View {
                 Text(moment.createdAt.relativeFormatted)
                     .font(.pretendard(size: 10))
                     .foregroundColor(MomentColor.ink.opacity(0.5))
+
+                if !isMine, currentUserId != nil {
+                    Spacer(minLength: 0)
+                    moreMenu(moment)
+                }
             }
 
             // 사진이 있으면 글은 사진 위에 올리고, 없으면 글만 보여 준다
@@ -178,6 +196,34 @@ public struct FeedView: View {
             )
             .stroke(MomentColor.surfaceStroke, lineWidth: 1)
         )
+    }
+
+    // MARK: - 신고·차단
+
+    /// 다른 사람의 모먼트에 붙는 더보기 메뉴. 누르는 영역은 44pt로 두고, 헤더 높이는 늘리지 않는다
+    private func moreMenu(_ moment: Moment) -> some View {
+        Menu {
+            Button {
+                send(.reportTapped(moment))
+            } label: {
+                Label("신고하기", systemImage: "exclamationmark.bubble")
+            }
+            Button(role: .destructive) {
+                send(.blockTapped(moment.author))
+            } label: {
+                Label("\(moment.author.nickname)님 차단하기", systemImage: "hand.raised")
+            }
+            .disabled(state.isBlocking)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(MomentColor.ink.opacity(0.55))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .padding(.vertical, -9)
+        .padding(.trailing, -Spacing.sm)
+        .accessibilityLabel("\(moment.author.nickname)님의 모먼트 더보기")
     }
 
     // MARK: - 사진

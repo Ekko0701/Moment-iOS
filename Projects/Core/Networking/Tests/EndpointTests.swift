@@ -69,3 +69,28 @@ func momentDTOTextStyleFallbacks() throws {
         MomentDTO.self, from: momentJSON(extra: #""textPosition":"TOP","textColor":"NEON","#)).toDomainModel()
     #expect(unknown.textStyle?.color == .white)
 }
+
+@Test("신고 요청은 모먼트·이유·상세를 보내고, 상세가 없으면 키를 뺀다")
+func reportEndpoint() throws {
+    let momentId = UUID()
+    let endpoint = SafetyEndpoints.report(momentId: momentId, reason: .offensive, detail: "욕설")
+    #expect(endpoint.path == "/v1/reports")
+    #expect(endpoint.method == .post)
+    #expect(endpoint.requiresAuth)
+    let body = try encodedBody(endpoint)
+    #expect(body["momentId"] as? String == momentId.uuidString)
+    #expect(body["reason"] as? String == "OFFENSIVE")
+    #expect(body["detail"] as? String == "욕설")
+
+    let withoutDetail = try encodedBody(SafetyEndpoints.report(momentId: momentId, reason: .spam, detail: nil))
+    #expect(withoutDetail["detail"] == nil)
+}
+
+@Test("차단 요청은 상대의 id를 보낸다")
+func blockEndpoint() throws {
+    let userId = UUID()
+    let endpoint = SafetyEndpoints.block(userId: userId)
+    #expect(endpoint.path == "/v1/blocks")
+    #expect(endpoint.method == .post)
+    #expect(try encodedBody(endpoint)["targetUserId"] as? String == userId.uuidString)
+}

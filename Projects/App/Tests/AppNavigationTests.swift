@@ -133,3 +133,63 @@ func historyClosesWhenOneToOneDisappears() {
     #expect(state.isHistoryPresented == false)
     #expect(state.feedState.selectedSpaceId == nil)
 }
+
+// MARK: - 차단
+
+private func latest(by author: UserProfile, in space: Space) -> Moment {
+    Moment(id: UUID(), spaceId: space.id, author: author, text: "글", createdAt: Date())
+}
+
+@Test("1:1 상대를 차단하면 1:1은 사라지고, 함께 있는 그룹에서는 그 사람의 모먼트만 사라진다")
+func blockingPartnerEndsOneToOneAndHidesInGroups() {
+    let friend = UserProfile(id: UUID(), handle: "m_3", nickname: "민수")
+    let pair = oneToOne()
+    var groupA = group("A")
+    var groupB = group("B")
+    groupA.latestMoment = latest(by: partner, in: groupA)
+    groupB.latestMoment = latest(by: friend, in: groupB)
+    var state = mainState([pair, groupA, groupB])
+    state.open(pair)
+
+    state.hideBlockedUser(partner.id)
+
+    #expect(state.spaces.map(\.id) == [groupA.id, groupB.id])
+    #expect(state.homeState.spaces.first?.latestMoment == nil)
+    #expect(state.homeState.spaces.last?.latestMoment != nil)
+    #expect(state.settingsState.currentSpace == nil)
+    #expect(state.isHistoryPresented == false)
+}
+
+@Test("그룹 멤버를 차단하면 그룹 화면은 열린 채로 그 사람의 모먼트만 사라지고, 다른 사람과의 1:1은 남는다")
+func blockingGroupMemberKeepsGroupOpen() {
+    let friend = UserProfile(id: UUID(), handle: "m_3", nickname: "민수")
+    let pair = oneToOne()
+    let groupA = group("A")
+    var state = mainState([pair, groupA])
+    state.open(groupA)
+    let kept = latest(by: partner, in: groupA)
+    state.feedState.moments = [latest(by: friend, in: groupA), kept]
+    state.groupDetail?.members = [
+        SpaceMember(user: friend, role: .member, joinedAt: Date(), latestMoment: latest(by: friend, in: groupA)),
+        SpaceMember(user: partner, role: .owner, joinedAt: Date(), latestMoment: kept)
+    ]
+
+    state.hideBlockedUser(friend.id)
+
+    #expect(state.spaces.count == 2)
+    #expect(state.groupDetail?.members.map { $0.latestMoment?.id } == [nil, kept.id])
+    #expect(state.feedState.moments == [kept])
+}
+
+@Test("그룹 설정이 열려 있을 때 다른 화면에서 차단하면 그 멤버가 차단한 것으로 표시된다")
+func blockingElsewhereMarksOpenGroupSettings() {
+    let groupA = group("A")
+    var state = mainState([oneToOne(), groupA])
+    state.open(groupA)
+    state.groupSettings = GroupSettingsFeature.State(space: groupA, currentUserId: nil)
+
+    state.hideBlockedUser(partner.id)
+
+    #expect(state.groupSettings?.blockedUserIds == [partner.id])
+    #expect(state.blockedUserIds == [partner.id])
+}

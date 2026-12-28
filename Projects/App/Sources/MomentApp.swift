@@ -19,6 +19,7 @@ struct MomentApp: App {
         dependencies.userRepository = UserRepositoryImpl(apiClient: apiClient)
         dependencies.spaceRepository = SpaceRepositoryImpl(apiClient: apiClient)
         dependencies.momentRepository = MomentRepositoryImpl(apiClient: apiClient)
+        dependencies.safetyRepository = SafetyRepositoryImpl(apiClient: apiClient)
 
         return Store(initialState: .launching) {
             AppFeature()

@@ -77,6 +77,11 @@ public struct SettingsView: View {
         } message: {
             Text("스페이스가 종료되고 상대방에게 알림이 가요. 모먼트는 각자 본인이 쓴 것만 남아요.")
         }
+        .blockConfirmAlert(
+            nickname: state.showBlockConfirm ? state.partner?.nickname : nil,
+            onConfirm: { send(.confirmBlockPartner) },
+            onCancel: { send(.cancelBlockPartner) }
+        )
         // 계정 삭제 2단계 확인 (F-10)
         .alert(
             "정말 계정을 삭제할까요?",
@@ -212,6 +217,17 @@ public struct SettingsView: View {
                             .foregroundColor(MomentColor.destructive)
                     }
                     .buttonStyle(.plain)
+
+                    if state.partner != nil {
+                        Button {
+                            send(.blockPartnerTapped)
+                        } label: {
+                            Text("상대 차단")
+                                .font(.pretendard(size: 13, weight: .medium))
+                                .foregroundColor(MomentColor.destructive)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .padding(.top, Spacing.xxs)
             }
